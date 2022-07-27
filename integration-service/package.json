@@ -1,0 +1,22 @@
+{
+  "name": "integration-service",
+  "version": "1.0.0",
+  "description": "Integration service to handle interactions with third-party services.",
+  "main": "serverless.yml",
+  "scripts": {
+    "test": "go test -v"
+  },
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/nikolaigeorgie/hypremium_serverless.git"
+  },
+  "author": "Hypremium",
+  "license": "ISC",
+  "bugs": {
+    "url": "https://github.com/nikolaigeorgie/hypremium_serverless/issues"
+  },
+  "homepage": "https://github.com/nikolaigeorgie/hypremium_serverless#readme",
+  "devDependencies": {
+    "serverless-domain-manager": "^2.6.0"
+  }
+}

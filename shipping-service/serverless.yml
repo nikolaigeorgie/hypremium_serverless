@@ -1,0 +1,381 @@
+service: shipping-service
+frameworkVersion: 1.32.x
+custom:
+  db:
+    class:
+      staging: "db.t2.medium"
+      production: "db.m5.large"
+      production-2: "db.m3.medium"
+    storage:
+      staging: "20"
+      production: "20"
+      production-2: "20"
+    multiaz:
+      staging: false
+      production: false
+      production-2: false
+    password:
+      dev: ${ssm:db-password-dev~true}
+      staging: ${ssm:db-password-staging~true}
+      production: ${ssm:db-password-production~true}
+      production-2: ${ssm:db-password-production~true}
+  shippo-keys:
+    staging: "shippo-staging-key"
+    production: "shippo-production-key"
+    production-2: "shippo-production-key"
+  user_pool_arn:
+    dev: "arn:aws:cognito-idp:us-west-2:836802869765:userpool/us-west-2_SieAzejx6"
+    staging: "arn:aws:cognito-idp:us-west-2:836802869765:userpool/us-west-2_4ZR3IuTgP"
+    production: "arn:aws:cognito-idp:us-west-2:836802869765:userpool/us-west-2_fqhsTEduR"
+    production-2: "arn:aws:cognito-idp:us-west-2:836802869765:userpool/us-west-2_fqhsTEduR"
+  warmup:
+    dev: false
+    staging: true
+    production: true
+    production-2: true
+  customDomain:
+    domainName: api-${opt:stage, 'dev'}.hypremium.com
+    stage: ${opt:stage, 'dev'}
+    basePath: shipping
+    certificateName: www.hypremium.com
+    createRoute53Record: true
+    endpointType: edge
+provider:
+  name: aws
+  runtime: go1.x
+  profile: hypremium
+  stage: ${opt:stage, 'dev'}
+  region: us-west-2
+  deploymentBucket: hypremium-serverless-deployment
+  versionFunctions: false
+  timeout: 30
+  vpc:
+    securityGroupIds:
+      - sg-006bf80dd027ae385
+    subnetIds:
+      - subnet-10baa058
+      - subnet-9e0fa2c4
+  iamRoleStatements:
+    - Effect: "Allow"
+      Action:
+        - "lambda:InvokeFunction"
+      Resource: "arn:aws:lambda:us-west-2:836802869765:function:shipping-service-${opt:stage, 'dev'}-*"
+    - Effect: "Allow"
+      Action:
+        - "ses:SendEmail"
+      Resource: "*"
+    - Effect: "Allow"
+      Action:
+        - "sns:Publish"
+      Resource: "arn:aws:sns:us-west-2:836802869765:orders-creation-${opt:stage, 'dev'}"
+    - Effect: "Allow"
+      Action:
+        - "sns:Publish"
+      Resource: "arn:aws:sns:us-west-2:836802869765:orders-update-charge-${opt:stage, 'dev'}"
+    - Effect: "Allow"
+      Action:
+        - "sns:Publish"
+      Resource: "arn:aws:sns:us-west-2:836802869765:users-email-request-${opt:stage, 'dev'}"
+    - Effect: "Allow"
+      Action:
+        - "sns:Publish"
+      Resource: "arn:aws:sns:us-west-2:836802869765:orders-state-${opt:stage, 'dev'}"
+    - Effect: "Allow"
+      Action:
+        - "sns:Publish"
+      Resource: "arn:aws:sns:us-west-2:836802869765:purchases-price-${opt:stage, 'dev'}"
+    - Effect: "Allow"
+      Action:
+        - "sns:Publish"
+      Resource: "arn:aws:sns:us-west-2:836802869765:users-publish-push-${opt:stage, 'dev'}"
+    - Effect: "Allow"
+      Action:
+        - "secretsmanager:GetSecretValue"
+      Resource: "arn:aws:secretsmanager:us-west-2:836802869765:secret:${opt:stage, 'dev'}-shipping-connection-*"
+    - Effect: "Allow"
+      Action:
+        - "secretsmanager:GetSecretValue"
+      Resource: "arn:aws:secretsmanager:us-west-2:836802869765:secret:${self:custom.shippo-keys.${opt:stage, 'dev'}, self:custom.shippo-keys.staging}-*"
+    # NOTE: deprecated xrelations
+    # - Effect: "Allow"
+    #   Action:
+    #     - "sns:Publish"
+    #   Resource: "arn:aws:sns:us-west-2:836802869765:addresses-xrelations-${opt:stage, 'dev'}"
+
+  environment:
+    DB_CONNECT_ID: "${opt:stage, 'dev'}-shipping-connection"
+    DB_HOST: "shipping-service-${opt:stage, 'dev'}.c0duukzndf7b.us-west-2.rds.amazonaws.com"
+    ORDERS_EMAIL_UPDATE_SNS: "arn:aws:sns:us-west-2:836802869765:users-email-request-${opt:stage, 'dev'}"
+    ORDERS_STATE_SNS: "arn:aws:sns:us-west-2:836802869765:orders-state-${opt:stage, 'dev'}"
+    ORDERS_UPDATE_CHARGE_SNS: "arn:aws:sns:us-west-2:836802869765:orders-update-charge-${opt:stage, 'dev'}"
+    # NOTE: deprecated xrelations
+    # ADDRESSES_SNS: "arn:aws:sns:us-west-2:836802869765:addresses-xrelations-${opt:stage, 'dev'}"
+    PURCHASES_SNS: "arn:aws:sns:us-west-2:836802869765:purchases-price-${opt:stage, 'dev'}"
+    STAGE: "${opt:stage, 'dev'}"
+    SHIPPO_API_KEY: "${self:custom.shippo-keys.${opt:stage, 'dev'}, self:custom.shippo-keys.staging}"
+    USERS_PUSH_SNS: "arn:aws:sns:us-west-2:836802869765:users-publish-push-${opt:stage, 'dev'}"
+
+package:
+  exclude:
+    - ./**
+  include:
+    - ./bin/**
+functions:
+  auto_migrate:
+    handler: ./bin/auto_migrate
+  # NOTE: Addresses
+  addresses_http:
+    handler: ./bin/addresses_http
+    events:
+      - http:
+          path: addresses
+          method: any
+          cors: true
+          authorizer:
+            arn: ${self:custom.user_pool_arn.${opt:stage, 'dev'}, self:custom.user_pool_arn.dev}
+      - http:
+          path: addresses/{id}
+          method: any
+          cors: true
+          authorizer:
+            arn: ${self:custom.user_pool_arn.${opt:stage, 'dev'}, self:custom.user_pool_arn.dev}
+          parameters:
+            paths:
+              id: true
+      - http:
+          path: addresses/by_user/{id}
+          method: get
+          cors: true
+          authorizer:
+            arn: ${self:custom.user_pool_arn.${opt:stage, 'dev'}, self:custom.user_pool_arn.dev}
+          parameters:
+            paths:
+              id: true
+  # NOTE: deprecated xrelations
+  # addresses_sns:
+  #   handler: ./bin/addresses_sns
+  #   events:
+  #     - sns: users-xrelations-${opt:stage, 'dev'}
+  # NOTE: Inbound Shipments
+  inbound_shipments_http:
+    handler: ./bin/inbound_shipments_http
+    events:
+      - http:
+          path: inbound_shipments
+          method: any
+          cors: true
+          authorizer:
+            arn: ${self:custom.user_pool_arn.${opt:stage, 'dev'}, self:custom.user_pool_arn.dev}
+      - http:
+          path: inbound_shipments/{id}
+          method: any
+          cors: true
+          authorizer:
+            arn: ${self:custom.user_pool_arn.${opt:stage, 'dev'}, self:custom.user_pool_arn.dev}
+          parameters:
+            paths:
+              id: true
+      - http:
+          path: inbound_shipments/by_order/{number}
+          method: get
+          cors: true
+          authorizer:
+            arn: ${self:custom.user_pool_arn.${opt:stage, 'dev'}, self:custom.user_pool_arn.dev}
+          parameters:
+            paths:
+              number: true
+      - http:
+          path: inbound_shipments/email_label/{number}
+          method: get
+          cors: true
+          authorizer:
+            arn: ${self:custom.user_pool_arn.${opt:stage, 'dev'}, self:custom.user_pool_arn.dev}
+          parameters:
+            path:
+              number: true
+      - http:
+          path: inbound_shipments/recreate_label/{id}
+          method: put
+          cors: true
+          authorizer:
+            arn: ${self:custom.user_pool_arn.${opt:stage, 'dev'}, self:custom.user_pool_arn.dev}
+          parameters:
+            path:
+              id: true
+
+  # NOTE: Orders
+  orders_http:
+    handler: ./bin/orders_http
+    events:
+      - http:
+          path: orders
+          method: any
+          cors: true
+          authorizer:
+            arn: ${self:custom.user_pool_arn.${opt:stage, 'dev'}, self:custom.user_pool_arn.dev}
+      - http:
+          path: orders/{id}
+          method: any
+          cors: true
+          authorizer:
+            arn: ${self:custom.user_pool_arn.${opt:stage, 'dev'}, self:custom.user_pool_arn.dev}
+          parameters:
+            paths:
+              id: true
+      - http:
+          path: orders/{id}/upload
+          method: put
+          cors: true
+          authorizer:
+            arn: ${self:custom.user_pool_arn.${opt:stage, 'dev'}, self:custom.user_pool_arn.dev}
+          parameters:
+            paths:
+              id: true
+      - http:
+          path: orders/by_user/{id}
+          method: get
+          cors: true
+          authorizer:
+            arn: ${self:custom.user_pool_arn.${opt:stage, 'dev'}, self:custom.user_pool_arn.dev}
+          parameters:
+            paths:
+              id: true
+            querystrings:
+              offset: false
+              limit: false
+      - http:
+          path: orders/tracking/{tracking}
+          method: get
+          cors: true
+          authorizer:
+            arn: ${self:custom.user_pool_arn.${opt:stage, 'dev'}, self:custom.user_pool_arn.dev}
+          parameters:
+            paths:
+              tracking: true
+      - http:
+          path: orders/filter
+          method: get
+          cors: true
+          authorizer:
+            arn: ${self:custom.user_pool_arn.${opt:stage, 'dev'}, self:custom.user_pool_arn.dev}
+          parameters:
+            querystrings:
+              offset: false
+              limit: false
+              sort_string: false
+              sort_order: false
+              id: false
+              states: false
+      - http:
+          path: orders/filter/by_user/{id}
+          method: get
+          cors: true
+          authorizer:
+            arn: ${self:custom.user_pool_arn.${opt:stage, 'dev'}, self:custom.user_pool_arn.dev}
+          parameters:
+            paths:
+              id: true
+            querystrings:
+              offset: false
+              limit: false
+              sort_string: false
+              sort_order: false
+              id: false
+              states: false
+      - http:
+          path: orders/search
+          method: get
+          cors: true
+          authorizer:
+            arn: ${self:custom.user_pool_arn.${opt:stage, 'dev'}, self:custom.user_pool_arn.dev}
+          parameters:
+            querystrings:
+              q: true
+              offset: false
+              limit: false
+              sort_string: false
+              sort_order: false
+              id: false
+              states: false
+      - http:
+          path: orders/{id}/state/{event}
+          method: get
+          cors: true
+          authorizer:
+            arn: ${self:custom.user_pool_arn.${opt:stage, 'dev'}, self:custom.user_pool_arn.dev}
+          parameters:
+            paths:
+              id: true
+              event: true
+      - http:
+          path: orders/webhook
+          method: post
+          cors: true
+  orders_sns:
+    handler: ./bin/orders_sns
+    events:
+      - sns: listings-state-${opt:stage, 'dev'}
+      - sns: listings-create-order-${opt:stage, 'dev'}
+      - sns: users-publish-charge-order-${opt:stage, 'dev'}
+  # NOTE: Outbound Shipments
+  outbound_shipments_http:
+    handler: ./bin/outbound_shipments_http
+    events:
+      - http:
+          path: outbound_shipments
+          method: any
+          cors: true
+          authorizer:
+            arn: ${self:custom.user_pool_arn.${opt:stage, 'dev'}, self:custom.user_pool_arn.dev}
+      - http:
+          path: outbound_shipments/{id}
+          method: any
+          cors: true
+          authorizer:
+            arn: ${self:custom.user_pool_arn.${opt:stage, 'dev'}, self:custom.user_pool_arn.dev}
+          parameters:
+            paths:
+              id: true
+      - http:
+          path: outbound_shipments/{id}/listings
+          method: get
+          cors: true
+          authorizer:
+            arn: ${self:custom.user_pool_arn.${opt:stage, 'dev'}, self:custom.user_pool_arn.dev}
+          parameters:
+            paths:
+              id: true
+      - http:
+          path: outbound_shipments/recreate_label/{id}
+          method: put
+          cors: true
+          authorizer:
+            arn: ${self:custom.user_pool_arn.${opt:stage, 'dev'}, self:custom.user_pool_arn.dev}
+          parameters:
+            path:
+              id: true
+  # NOTE: Warmer
+  warmer:
+    handler: bin/warmer
+    events:
+      - schedule:
+          rate: rate(5 minutes)
+          enabled: ${self:custom.warmup.${opt:stage, 'dev'}, self:custom.warmup.dev}
+resources:
+  Resources:
+    ShippingServiceDatabase:
+      Type: AWS::RDS::DBInstance
+      Properties:
+        AllocatedStorage: ${self:custom.db.storage.${opt:stage, 'dev'}, self:custom.db.storage.staging}
+        DBInstanceClass: ${self:custom.db.class.${opt:stage, 'dev'}, self:custom.db.class.staging}
+        DBName: "shippingService"
+        DBInstanceIdentifier: "shipping-service-${opt:stage, 'dev'}"
+        Engine: "postgres"
+        EngineVersion: "10.4"
+        MasterUsername: "shipping"
+        MasterUserPassword: ${self:custom.db.password.${opt:stage, 'dev'}, self:custom.db.password.dev}
+        MultiAZ: ${self:custom.db.multiaz.${opt:stage, 'dev'}, self:custom.db.multiaz.staging}
+        VPCSecurityGroups:
+          - sg-019295315db6f6a6d
+plugins:
+  - serverless-domain-manager

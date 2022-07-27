@@ -1,0 +1,43 @@
+module hypremium_serverless/user-service
+
+go 1.18
+
+require (
+	cloud.google.com/go v0.34.0
+	github.com/armon/go-radix v1.0.0
+	github.com/asaskevich/govalidator v0.0.0-20180315120708-ccb8e960c48f
+	github.com/aws/aws-lambda-go v1.8.1
+	github.com/aws/aws-sdk-go v1.16.13
+	github.com/bugsnag/bugsnag-go v1.4.0
+	github.com/bugsnag/panicwrap v1.2.0
+	github.com/disintegration/imaging v1.5.0
+	github.com/fnproject/fdk-go v0.0.0-20190102214815-bd24a5aa63cf
+	github.com/golang/protobuf v1.2.0
+	github.com/google/uuid v1.1.0
+	github.com/jinzhu/gorm v1.9.2
+	github.com/jinzhu/inflection v0.0.0-20180308033659-04140366298a
+	github.com/jinzhu/now v1.0.0
+	github.com/jmespath/go-jmespath v0.0.0-20180206201540-c2b33e8439af
+	github.com/kardianos/osext v0.0.0-20170510131534-ae77be60afb1
+	github.com/kr/pretty v0.1.0
+	github.com/kr/text v0.1.0
+	github.com/lib/pq v1.0.0
+	github.com/microcosm-cc/bluemonday v1.0.2
+	github.com/mitchelljfs/lambdarouter v0.0.6-alpha.0.20181013210814-ecdb0bed8414
+	github.com/qor/admin v0.0.0-20160421090522-a5c271dab279
+	github.com/qor/audited v0.0.0-20160314065021-14901b8dff3c
+	github.com/qor/qor v0.0.0-20160427080623-d1402d1caffb
+	github.com/qor/responder v0.0.0-20160314063933-ecae0be66c1a
+	github.com/qor/roles v0.0.0-20160308041631-f1e056947345
+	github.com/qor/transition v0.0.0-20160314064132-a7bb4cb3a187
+	github.com/theplant/cldr v0.0.0-20170713054817-b97a4c2a76cf
+	github.com/tidwall/gjson v1.1.3
+	github.com/tidwall/match v1.0.1
+	github.com/tidwall/sjson v1.0.3
+	golang.org/x/image v0.0.0-20181116024801-cd38e8056d9b
+	golang.org/x/net v0.0.0-20181220203305-927f97764cc3
+	golang.org/x/oauth2 v0.0.0-20181203162652-d668ce993890
+	golang.org/x/text v0.3.0
+	google.golang.org/appengine v1.4.0
+	gopkg.in/yaml.v2 v2.2.2
+)

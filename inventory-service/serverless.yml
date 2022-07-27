@@ -1,0 +1,934 @@
+service: inventory-service
+frameworkVersion: 1.32.x
+custom:
+  db:
+    class:
+      dev: "db.t2.micro"
+      staging: "db.m3.medium"
+      production: "db.m5.large"
+      production-2: "db.m3.medium"
+    storage:
+      dev: "20"
+      staging: "20"
+      production: "20"
+      production-2: "20"
+    multiaz:
+      dev: false
+      staging: true
+      production: true
+      production-2: true
+    password:
+      dev: ${ssm:db-password-dev~true}
+      staging: ${ssm:db-password-staging~true}
+      production: ${ssm:db-password-production~true}
+      production-2: ${ssm:db-password-production~true}
+  user_pool_arn:
+    dev: "arn:aws:cognito-idp:us-west-2:836802869765:userpool/us-west-2_SieAzejx6"
+    staging: "arn:aws:cognito-idp:us-west-2:836802869765:userpool/us-west-2_4ZR3IuTgP"
+    production: "arn:aws:cognito-idp:us-west-2:836802869765:userpool/us-west-2_fqhsTEduR"
+    production-2: "arn:aws:cognito-idp:us-west-2:836802869765:userpool/us-west-2_fqhsTEduR"
+  warmup:
+    dev: false
+    staging: true
+    production: true
+    production-2: true
+  cache:
+    readonly:
+      staging: "inv-${opt:stage, 'dev'}.egkref.ng.0001.usw2.cache.amazonaws.com:6379"
+      production: "cache.hypremium.com:6379"
+      production-2: "cache-2.hypremium.com:6379"
+    autofailover:
+      staging: false
+      production: false
+      production-2: false
+    replicas:
+      staging: "1"
+      production: "1"
+      production-2: "1"
+    sizes:
+      dev: "cache.t2.micro"
+      staging: "cache.t2.small"
+      production: "cache.m5.large"
+      production-2: "cache.t2.small"
+  customDomain:
+    domainName: api-${opt:stage, 'dev'}.hypremium.com
+    stage: ${opt:stage, 'dev'}
+    basePath: inventory
+    certificateName: www.hypremium.com
+    createRoute53Record: true
+    endpointType: edge
+provider:
+  name: aws
+  runtime: go1.x
+  profile: hypremium
+  stage: ${opt:stage, 'dev'}
+  region: us-west-2
+  deploymentBucket: hypremium-serverless-deployment
+  versionFunctions: false
+  timeout: 30
+  vpc:
+    securityGroupIds:
+      - sg-006bf80dd027ae385
+    subnetIds:
+      - subnet-10baa058
+      - subnet-9e0fa2c4
+  iamRoleStatements:
+    - Effect: "Allow"
+      Action:
+        - "lambda:InvokeFunction"
+      Resource: "arn:aws:lambda:us-west-2:836802869765:function:inventory-service-${opt:stage, 'dev'}-*"
+    - Effect: "Allow"
+      Action:
+        - "s3:*"
+      Resource: "arn:aws:s3:::hypremium-inventory-service-upload-${opt:stage, 'dev'}/*"
+    - Effect: "Allow"
+      Action:
+        - "sns:Publish"
+      Resource: "arn:aws:sns:us-west-2:836802869765:users-email-request-${opt:stage, 'dev'}"
+    - Effect: "Allow"
+      Action:
+        - "sns:Publish"
+      Resource: "arn:aws:sns:us-west-2:836802869765:deals-update-${opt:stage, 'dev'}"
+    - Effect: "Allow"
+      Action:
+        - "sns:Publish"
+      Resource: "arn:aws:sns:us-west-2:836802869765:listings-state-${opt:stage, 'dev'}"
+    - Effect: "Allow"
+      Action:
+        - "sns:Publish"
+      Resource: "arn:aws:sns:us-west-2:836802869765:listings-create-order-${opt:stage, 'dev'}"
+    - Effect: "Allow"
+      Action:
+        - "sns:Publish"
+      Resource: "arn:aws:sns:us-west-2:836802869765:seller-profiles-publish-push-${opt:stage, 'dev'}"
+    - Effect: "Allow"
+      Action:
+        - "sns:Publish"
+      Resource: "arn:aws:sns:us-west-2:836802869765:seller-profiles-publish-points-${opt:stage, 'dev'}"
+    - Effect: "Allow"
+      Action:
+        - "sns:Publish"
+      Resource: "arn:aws:sns:us-west-2:836802869765:users-publish-push-${opt:stage, 'dev'}"
+    - Effect: "Allow"
+      Action:
+        - "sqs:*"
+      Resource: "arn:aws:sqs:us-west-2:836802869765:inventory-readthrough-queue-${opt:stage, 'dev'}"
+    - Effect: "Allow"
+      Action:
+        - "secretsmanager:GetSecretValue"
+      Resource: "arn:aws:secretsmanager:us-west-2:836802869765:secret:${opt:stage, 'dev'}-inventory-connection-*"
+    # NOTE: deprecated xrelations
+    # - Effect: "Allow"
+    #   Action:
+    #     - "sns:Publish"
+    #   Resource: "arn:aws:sns:us-west-2:836802869765:listings-xrelations-${opt:stage, 'dev'}"
+
+  environment:
+    DB_CONNECT_ID: "${opt:stage, 'dev'}-inventory-connection"
+    READTHROUGH_QUEUE: "inventory-readthrough-queue-${opt:stage, 'dev'}"
+    STAGE: "${opt:stage, 'dev'}"
+    IMAGE_CLOUDFRONT_STAGING: "https://inventory-images-staging.hypremium.com"
+    IMAGE_CLOUDFRONT_PROD: "https://inventory-images.hypremium.com"
+    UPLOAD_BUCKET: "hypremium-inventory-service-upload-${opt:stage, 'dev'}"
+    DB_HOST: "inventory-service-${opt:stage, 'dev'}.c0duukzndf7b.us-west-2.rds.amazonaws.com"
+    DEALS_UPDATE_SNS: "arn:aws:sns:us-west-2:836802869765:deals-update-${opt:stage, 'dev'}"
+    LISTINGS_EMAIL_UPDATE_SNS: "arn:aws:sns:us-west-2:836802869765:users-email-request-${opt:stage, 'dev'}"
+    # NOTE: deprecated xrelations
+    # LISTINGS_SNS: "arn:aws:sns:us-west-2:836802869765:listings-xrelations-${opt:stage, 'dev'}"
+    LISTINGS_STATE_SNS: "arn:aws:sns:us-west-2:836802869765:listings-state-${opt:stage, 'dev'}"
+    LISTINGS_CREATE_ORDER_SNS: "arn:aws:sns:us-west-2:836802869765:listings-create-order-${opt:stage, 'dev'}"
+    OFFER_EMAIL_UPDATE_SNS: "arn:aws:sns:us-west-2:836802869765:users-email-request-${opt:stage, 'dev'}"
+    SP_PUSH_SNS: "arn:aws:sns:us-west-2:836802869765:seller-profiles-publish-push-${opt:stage, 'dev'}"
+    SP_POINT_SNS: "arn:aws:sns:us-west-2:836802869765:seller-profiles-publish-points-${opt:stage, 'dev'}"
+    USERS_PUSH_SNS: "arn:aws:sns:us-west-2:836802869765:users-publish-push-${opt:stage, 'dev'}"
+    CACHE_HOST: "inv-${opt:stage, 'dev'}.egkref.ng.0001.usw2.cache.amazonaws.com:6379"
+    READ_ONLY_CACHE_HOST: ${self:custom.cache.readonly.${opt:stage, 'dev'}, self:custom.cache.readonly.staging}
+
+package:
+  exclude:
+    - ./**
+  include:
+    - ./bin/**
+functions:
+  auto_migrate:
+    handler: ./bin/auto_migrate
+  cache_flush:
+    handler: ./bin/cache_flush
+  cache_readthrough:
+    handler: ./bin/cache_readthrough
+    batchSize: 10
+    events:
+      - sqs: "arn:aws:sqs:us-west-2:836802869765:inventory-readthrough-queue-${opt:stage, 'dev'}"
+  # NOTE: Brand
+  brands_http:
+    handler: ./bin/brands_http
+    events:
+      - http:
+          path: brands
+          method: get
+          cors: true
+      - http:
+          path: brands
+          method: post
+          cors: true
+          authorizer:
+            arn: ${self:custom.user_pool_arn.${opt:stage, 'dev'}, self:custom.user_pool_arn.dev}
+      - http:
+          path: brands
+          method: put
+          cors: true
+          authorizer:
+            arn: ${self:custom.user_pool_arn.${opt:stage, 'dev'}, self:custom.user_pool_arn.dev}
+      - http:
+          path: brands/{id}
+          method: any
+          cors: true
+          authorizer:
+            arn: ${self:custom.user_pool_arn.${opt:stage, 'dev'}, self:custom.user_pool_arn.dev}
+          parameters:
+            paths:
+              id: true
+      - http:
+          path: brands/filter
+          method: get
+          cors: true
+          parameters:
+            querystrings:
+              offset: false
+              limit: false
+              sort_string: false
+              sort_order: false
+              is_active: false
+      - http:
+          path: brands/multiple/{ids}
+          method: get
+          cors: true
+          parameters:
+            paths:
+              ids: true
+      - http:
+          path: brands/search
+          method: get
+          cors: true
+          authorizer:
+            arn: ${self:custom.user_pool_arn.${opt:stage, 'dev'}, self:custom.user_pool_arn.dev}
+          parameters:
+            querystrings:
+              q: true
+              offset: false
+              limit: false
+              sort_string: false
+              sort_order: false
+              is_active: false
+      - http:
+          path: brands/{id}/viewcount/{timespan}
+          method: get
+          cors: true
+          authorizer:
+            arn: ${self:custom.user_pool_arn.${opt:stage, 'dev'}, self:custom.user_pool_arn.dev}
+          parameters:
+            paths:
+              id: true
+              timespan: true
+      - http:
+          path: brands/upload
+          method: post
+          cors: true
+          authorizer:
+            arn: ${self:custom.user_pool_arn.${opt:stage, 'dev'}, self:custom.user_pool_arn.dev}
+  # NOTE: Categories
+  categories_http:
+    handler: ./bin/categories_http
+    events:
+      - http:
+          path: categories
+          method: get
+          cors: true
+      - http:
+          path: categories
+          method: post
+          cors: true
+          authorizer:
+            arn: ${self:custom.user_pool_arn.${opt:stage, 'dev'}, self:custom.user_pool_arn.dev}
+      - http:
+          path: categories
+          method: put
+          cors: true
+          authorizer:
+            arn: ${self:custom.user_pool_arn.${opt:stage, 'dev'}, self:custom.user_pool_arn.dev}
+      - http:
+          path: categories/{id}
+          method: any
+          cors: true
+          authorizer:
+            arn: ${self:custom.user_pool_arn.${opt:stage, 'dev'}, self:custom.user_pool_arn.dev}
+          parameters:
+            paths:
+              id: true
+      # - http:
+      #     path: categories/{id}/viewcount/{timespan}
+      #     method: get
+      #     cors: true
+      #     authorizer:
+      #       arn: ${self:custom.user_pool_arn.${opt:stage, 'dev'}, self:custom.user_pool_arn.dev}
+      #     parameters:
+      #       paths:
+      #         id: true
+      #         timespan: true
+      - http:
+          path: categories/upload
+          method: post
+          cors: true
+          authorizer:
+            arn: ${self:custom.user_pool_arn.${opt:stage, 'dev'}, self:custom.user_pool_arn.dev}
+  # NOTE: Features
+  features_http:
+    handler: ./bin/features_http
+    events:
+      - http:
+          path: features
+          method: get
+          cors: true
+      - http:
+          path: features
+          method: put
+          cors: true
+          authorizer:
+            arn: ${self:custom.user_pool_arn.${opt:stage, 'dev'}, self:custom.user_pool_arn.dev}
+      - http:
+          path: features
+          method: post
+          cors: true
+          authorizer:
+            arn: ${self:custom.user_pool_arn.${opt:stage, 'dev'}, self:custom.user_pool_arn.dev}
+      - http:
+          path: features/{id}
+          method: any
+          cors: true
+          authorizer:
+            arn: ${self:custom.user_pool_arn.${opt:stage, 'dev'}, self:custom.user_pool_arn.dev}
+          parameters:
+            paths:
+              id: true
+      - http:
+          path: features/{id}/products
+          method: any
+          cors: true
+          authorizer:
+            arn: ${self:custom.user_pool_arn.${opt:stage, 'dev'}, self:custom.user_pool_arn.dev}
+          parameters:
+            paths:
+              id: true
+  # NOTE: Impressions
+  impressions_http:
+    handler: ./bin/impressions_http
+    events:
+      - http:
+          path: impressions
+          method: get
+          cors: true
+          authorizer:
+            arn: ${self:custom.user_pool_arn.${opt:stage, 'dev'}, self:custom.user_pool_arn.dev}
+  # NOTE: Listings
+  listings_schedule:
+    handler: ./bin/listings_schedule
+    events:
+      - schedule:
+          name: listings-hourly-${opt:stage, 'dev'}
+          rate: cron(0 * * * ? *)
+      - schedule:
+          name: listings-daily-${opt:stage, 'dev'}
+          rate: cron(0 7 * * ? *)
+      - schedule:
+          name: listings-minutely-${opt:stage, 'dev'}
+          rate: cron(* * * * ? *)
+  listings_http:
+    handler: ./bin/listings_http
+    events:
+      - http:
+          path: listings
+          method: any
+          cors: true
+          authorizer:
+            arn: ${self:custom.user_pool_arn.${opt:stage, 'dev'}, self:custom.user_pool_arn.dev}
+          querystrings:
+            offset: false
+            limit: false
+      - http:
+          path: listings/{id}
+          method: any
+          cors: true
+          authorizer:
+            arn: ${self:custom.user_pool_arn.${opt:stage, 'dev'}, self:custom.user_pool_arn.dev}
+          parameters:
+            paths:
+              id: true
+      # - http:
+      #     path: listings/by_seller/{id}
+      #     method: get
+      #     cors: true
+      #     authorizer:
+      #       arn: ${self:custom.user_pool_arn.${opt:stage, 'dev'}, self:custom.user_pool_arn.dev}
+      #     parameters:
+      #       paths:
+      #         id: true
+      - http:
+          path: listings/by_seller/{id}/sorted
+          method: get
+          cors: true
+          authorizer:
+            arn: ${self:custom.user_pool_arn.${opt:stage, 'dev'}, self:custom.user_pool_arn.dev}
+          parameters:
+            paths:
+              id: true
+            querystrings:
+              offset: false
+              limit: false
+      - http:
+          path: listings/by_state/{state}
+          method: get
+          cors: true
+          authorizer:
+            arn: ${self:custom.user_pool_arn.${opt:stage, 'dev'}, self:custom.user_pool_arn.dev}
+          parameters:
+            paths:
+              state: true
+            querystrings:
+              offset: false
+              limit: false
+      - http:
+          path: listings/filter
+          method: get
+          cors: true
+          authorizer:
+            arn: ${self:custom.user_pool_arn.${opt:stage, 'dev'}, self:custom.user_pool_arn.dev}
+          parameters:
+            querystrings:
+              offset: false
+              limit: false
+              sort_string: false
+              sort_order: false
+              sizes: false
+              states: false
+      - http:
+          path: listings/search
+          method: get
+          cors: true
+          authorizer:
+            arn: ${self:custom.user_pool_arn.${opt:stage, 'dev'}, self:custom.user_pool_arn.dev}
+          parameters:
+            querystrings:
+              q: true
+              offset: false
+              limit: false
+              sort_string: false
+              sort_order: false
+              sizes: false
+              states: false
+      - http:
+          path: listings/ids/{ids}
+          method: get
+          cors: true
+          authorizer:
+            arn: ${self:custom.user_pool_arn.${opt:stage, 'dev'}, self:custom.user_pool_arn.dev}
+          parameters:
+            paths:
+              ids: true
+            querystrings:
+              offset: false
+              limit: false
+      - http:
+          path: listings/{id}/state/{event}
+          method: get
+          cors: true
+          authorizer:
+            arn: ${self:custom.user_pool_arn.${opt:stage, 'dev'}, self:custom.user_pool_arn.dev}
+          parameters:
+            paths:
+              id: true
+              event: true
+      - http:
+          path: listings/upload
+          method: post
+          cors: true
+          authorizer:
+            arn: ${self:custom.user_pool_arn.${opt:stage, 'dev'}, self:custom.user_pool_arn.dev}
+      - http:
+          path: listings/approve_product/{id}
+          method: put
+          cors: true
+          authorizer:
+            arn: ${self:custom.user_pool_arn.${opt:stage, 'dev'}, self:custom.user_pool_arn.dev}
+          parameters:
+            paths:
+              id: true
+      - http:
+          path: listings/update_addresses
+          method: put
+          cors: true
+          authorizer:
+            arn: ${self:custom.user_pool_arn.${opt:stage, 'dev'}, self:custom.user_pool_arn.dev}
+      - http:
+          path: listings/hold_cheapest
+          method: put
+          cors: true
+          authorizer:
+            arn: ${self:custom.user_pool_arn.${opt:stage, 'dev'}, self:custom.user_pool_arn.dev}
+      - http:
+          path: listings/vacation/{id}
+          method: put
+          cors: true
+          authorizer:
+            arn: ${self:custom.user_pool_arn.${opt:stage, 'dev'}, self:custom.user_pool_arn.dev}
+      # - http:
+      #     path: listings/reset_new_listings_counts
+      #     method: put
+      #     cors: true
+      #     authorizer:
+      #       arn: ${self:custom.user_pool_arn.${opt:stage, 'dev'}, self:custom.user_pool_arn.dev}
+      - http:
+          path: listings/{id}/hold
+          method: put
+          cors: true
+          authorizer:
+            arn: ${self:custom.user_pool_arn.${opt:stage, 'dev'}, self:custom.user_pool_arn.dev}
+          parameters:
+            paths:
+              id: true
+      - http:
+          path: listings/{id}/purchase
+          method: put
+          cors: true
+          authorizer:
+            arn: ${self:custom.user_pool_arn.${opt:stage, 'dev'}, self:custom.user_pool_arn.dev}
+          parameters:
+            paths:
+              id: true
+  listings_sns:
+    handler: ./bin/listings_sns
+    events:
+      - sns: users-publish-charge-listing-${opt:stage, 'dev'}
+      - sns: orders-state-${opt:stage, 'dev'}
+  # NOTE: Offers
+  offers_http:
+    handler: ./bin/offers_http
+    events:
+      - http:
+          path: offers
+          method: any
+          cors: true
+          authorizer:
+            arn: ${self:custom.user_pool_arn.${opt:stage, 'dev'}, self:custom.user_pool_arn.dev}
+      - http:
+          path: offers/{id}
+          method: any
+          cors: true
+          authorizer:
+            arn: ${self:custom.user_pool_arn.${opt:stage, 'dev'}, self:custom.user_pool_arn.dev}
+          parameters:
+            paths:
+              id: true
+      - http:
+          path: offers/by_user/{uid}
+          method: get
+          cors: true
+          authorizer:
+            arn: ${self:custom.user_pool_arn.${opt:stage, 'dev'}, self:custom.user_pool_arn.dev}
+          parameters:
+            paths:
+              uid: true
+            querystrings:
+              offset: false
+              limit: false
+      - http:
+          path: offers/highest/{id}/{size}
+          method: get
+          cors: true
+          authorizer:
+            arn: ${self:custom.user_pool_arn.${opt:stage, 'dev'}, self:custom.user_pool_arn.dev}
+          parameters:
+            paths:
+              id: true
+              size: true
+      - http:
+          path: offers/list_highest/{uid}
+          method: get
+          cors: true
+          authorizer:
+            arn: ${self:custom.user_pool_arn.${opt:stage, 'dev'}, self:custom.user_pool_arn.dev}
+          parameters:
+            paths:
+              uid: true
+      - http:
+          path: /offers/list_offers
+          method: get
+          cors: true
+          authorizer:
+            arn: ${self:custom.user_pool_arn.${opt:stage, 'dev'}, self:custom.user_pool_arn.dev}
+          parameters:
+            querystrings:
+              offset: false
+              limit: false
+              uid: true
+              size: true
+              pid: true
+      - http:
+          path: offers/{id}/accept
+          method: put
+          cors: true
+          authorizer:
+            arn: ${self:custom.user_pool_arn.${opt:stage, 'dev'}, self:custom.user_pool_arn.dev}
+          parameters:
+            paths:
+              id: true
+      - http:
+          path: offers/{id}/accept_listing/{lid}
+          method: put
+          cors: true
+          authorizer:
+            arn: ${self:custom.user_pool_arn.${opt:stage, 'dev'}, self:custom.user_pool_arn.dev}
+          parameters:
+            paths:
+              id: true
+              lid: true
+      - http:
+          path: offers/{id}/hide_for_user/{uid}
+          method: put
+          cors: true
+          authorizer:
+            arn: ${self:custom.user_pool_arn.${opt:stage, 'dev'}, self:custom.user_pool_arn.dev}
+          parameters:
+            paths:
+              id: true
+              uid: true
+  # NOTE: Products
+  products_schedule:
+    handler: bin/products_schedule
+    events:
+      - schedule:
+          name: products-daily-${opt:stage, 'dev'}
+          rate: cron(0 7 * * ? *)
+  products_http:
+    handler: ./bin/products_http
+    events:
+      - http:
+          path: products
+          method: any
+          cors: true
+          authorizer:
+            arn: ${self:custom.user_pool_arn.${opt:stage, 'dev'}, self:custom.user_pool_arn.dev}
+          parameters:
+            querystrings:
+              offset: false
+              limit: false
+      - http:
+          path: products/{id}
+          method: any
+          cors: true
+          authorizer:
+            arn: ${self:custom.user_pool_arn.${opt:stage, 'dev'}, self:custom.user_pool_arn.dev}
+          parameters:
+            paths:
+              id: true
+      - http:
+          path: products/filter
+          method: get
+          cors: true
+          parameters:
+            querystrings:
+              offset: false
+              limit: false
+              availability: false
+              sort_string: false
+              sort_order: false
+              price_floor: false
+              price_ceiling: false
+              sizes: false
+              brands: false
+              subcategories: false
+      - http:
+          path: products/filter_all
+          method: get
+          cors: true
+          authorizer:
+            arn: ${self:custom.user_pool_arn.${opt:stage, 'dev'}, self:custom.user_pool_arn.dev}
+          parameters:
+            querystrings:
+              offset: false
+              limit: false
+              availability: false
+              sort_string: false
+              sort_order: false
+              price_floor: false
+              price_ceiling: false
+              states: false
+              sizes: false
+              brands: false
+              subcategories: false
+      - http:
+          path: products/get_highest_offers
+          method: get
+          cors: true
+          parameters:
+            querystrings:
+              offset: false
+              limit: false
+      - http:
+          path: products/ids/{ids}
+          method: get
+          cors: true
+          authorizer:
+            arn: ${self:custom.user_pool_arn.${opt:stage, 'dev'}, self:custom.user_pool_arn.dev}
+          parameters:
+            paths:
+              ids: true
+            querystrings:
+              limit: false
+              offset: false
+      - http:
+          path: products/{id}/listings
+          method: get
+          cors: true
+          authorizer:
+            arn: ${self:custom.user_pool_arn.${opt:stage, 'dev'}, self:custom.user_pool_arn.dev}
+          parameters:
+            paths:
+              id: true
+            querystrings:
+              limit: false
+              offset: false
+      - http:
+          path: products/search
+          method: get
+          cors: true
+          authorizer:
+            arn: ${self:custom.user_pool_arn.${opt:stage, 'dev'}, self:custom.user_pool_arn.dev}
+          parameters:
+            querystrings:
+              q: true
+              offset: false
+              limit: false
+              availability: false
+              sort_string: false
+              sort_order: false
+              price_floor: false
+              price_ceiling: false
+              sizes: false
+              brands: false
+              subcategories: false
+      - http:
+          path: products/search_all
+          method: get
+          cors: true
+          authorizer:
+            arn: ${self:custom.user_pool_arn.${opt:stage, 'dev'}, self:custom.user_pool_arn.dev}
+          parameters:
+            querystrings:
+              q: true
+              offset: false
+              limit: false
+              availability: false
+              sort_string: false
+              sort_order: false
+              price_floor: false
+              price_ceiling: false
+              sizes: false
+              brands: false
+              subcategories: false
+      - http:
+          path: products/{id}/list_cheapest_listings
+          method: get
+          cors: true
+          parameters:
+            paths:
+              id: true
+      - http:
+          path: products/{id}/state/{event}
+          method: get
+          cors: true
+          authorizer:
+            arn: ${self:custom.user_pool_arn.${opt:stage, 'dev'}, self:custom.user_pool_arn.dev}
+          parameters:
+            paths:
+              id: true
+              event: true
+      - http:
+          path: products/{id}/viewcount/{timespan}
+          method: get
+          cors: true
+          authorizer:
+            arn: ${self:custom.user_pool_arn.${opt:stage, 'dev'}, self:custom.user_pool_arn.dev}
+          parameters:
+            paths:
+              id: true
+              timespan: true
+      - http:
+          path: products/bulk
+          method: post
+          cors: true
+          authorizer:
+            arn: ${self:custom.user_pool_arn.${opt:stage, 'dev'}, self:custom.user_pool_arn.dev}
+      - http:
+          path: products/upload
+          method: post
+          cors: true
+          authorizer:
+            arn: ${self:custom.user_pool_arn.${opt:stage, 'dev'}, self:custom.user_pool_arn.dev}
+      - http:
+          path: products/touch/{id}
+          method: put
+          cors: true
+          authorizer:
+            arn: ${self:custom.user_pool_arn.${opt:stage, 'dev'}, self:custom.user_pool_arn.dev}
+          parameters:
+            paths:
+              id: true
+      # - http:
+      #     path: products/{id}/fix
+      #     method: put
+      #     cors: true
+      #     authorizer:
+      #       arn: ${self:custom.user_pool_arn.${opt:stage, 'dev'}, self:custom.user_pool_arn.dev}
+      #     parameters:
+      #       paths:
+      #         id: true
+      - http:
+          path: products/{id}/to_notify
+          method: put
+          cors: true
+          authorizer:
+            arn: ${self:custom.user_pool_arn.${opt:stage, 'dev'}, self:custom.user_pool_arn.dev}
+          parameters:
+            paths:
+              id: true
+  # NOTE: Releases
+  releases_http:
+    handler: ./bin/releases_http
+    events:
+      - http:
+          path: releases
+          method: get
+          cors: true
+      - http:
+          path: releases
+          method: put
+          cors: true
+          authorizer:
+            arn: ${self:custom.user_pool_arn.${opt:stage, 'dev'}, self:custom.user_pool_arn.dev}
+      - http:
+          path: releases
+          method: post
+          cors: true
+          authorizer:
+            arn: ${self:custom.user_pool_arn.${opt:stage, 'dev'}, self:custom.user_pool_arn.dev}
+      - http:
+          path: releases/{id}
+          method: any
+          cors: true
+          authorizer:
+            arn: ${self:custom.user_pool_arn.${opt:stage, 'dev'}, self:custom.user_pool_arn.dev}
+          parameters:
+            paths:
+              id: true
+  # NOTE: Subcategories
+  subcategories_http:
+    handler: ./bin/subcategories_http
+    events:
+      - http:
+          path: subcategories
+          method: get
+          cors: true
+      - http:
+          path: subcategories
+          method: post
+          cors: true
+          authorizer:
+            arn: ${self:custom.user_pool_arn.${opt:stage, 'dev'}, self:custom.user_pool_arn.dev}
+      - http:
+          path: subcategories
+          method: put
+          cors: true
+          authorizer:
+            arn: ${self:custom.user_pool_arn.${opt:stage, 'dev'}, self:custom.user_pool_arn.dev}
+      - http:
+          path: subcategories/{id}
+          method: any
+          cors: true
+          authorizer:
+            arn: ${self:custom.user_pool_arn.${opt:stage, 'dev'}, self:custom.user_pool_arn.dev}
+          parameters:
+            paths:
+              id: true
+      - http:
+          path: subcategories/{id}/viewcount/{timespan}
+          method: get
+          cors: true
+          authorizer:
+            arn: ${self:custom.user_pool_arn.${opt:stage, 'dev'}, self:custom.user_pool_arn.dev}
+          parameters:
+            paths:
+              id: true
+              timespan: true
+      # - http:
+      #     path: subcategories/upload
+      #     method: post
+      #     cors: true
+      #     authorizer:
+      #       arn: ${self:custom.user_pool_arn.${opt:stage, 'dev'}, self:custom.user_pool_arn.dev}
+  # NOTE: Warmer
+  warmer:
+    handler: bin/warmer
+    events:
+      - schedule:
+          rate: rate(5 minutes)
+          enabled: ${self:custom.warmup.${opt:stage, 'dev'}, self:custom.warmup.dev}
+resources:
+  Resources:
+    InventoryServiceDatabase:
+      Type: AWS::RDS::DBInstance
+      Properties:
+        AllocatedStorage: ${self:custom.db.storage.${opt:stage, 'dev'}, self:custom.db.storage.dev}
+        DBInstanceClass: ${self:custom.db.class.${opt:stage, 'dev'}, self:custom.db.class.dev}
+        DBName: "inventoryService"
+        DBInstanceIdentifier: "inventory-service-${opt:stage, 'dev'}"
+        Engine: "postgres"
+        EngineVersion: "9.6.9"
+        MasterUsername: "inventory"
+        MasterUserPassword: ${self:custom.db.password.${opt:stage, 'dev'}, self:custom.db.password.dev}
+        MultiAZ: ${self:custom.db.multiaz.${opt:stage, 'dev'}, self:custom.db.multiaz.dev}
+        VPCSecurityGroups:
+          - sg-019295315db6f6a6d
+    InventoryServiceImageBucket:
+      Type: AWS::S3::Bucket
+      Properties:
+        AccessControl: PublicRead
+        BucketName: "hypremium-inventory-service-upload-${opt:stage, 'dev'}"
+    InventoryCache:
+      Type: AWS::ElastiCache::ReplicationGroup
+      Properties:
+        AutoMinorVersionUpgrade: "true"
+        ReplicationGroupId: inv-${opt:stage, 'dev'}
+        Engine: "redis"
+        EngineVersion: "4.0.10"
+        ReplicationGroupDescription: "inventory-service replication group"
+        CacheParameterGroupName: hype-redis
+        CacheNodeType: ${self:custom.cache.sizes.${opt:stage, 'dev'}, self:custom.cache.sizes.dev}
+        AutomaticFailoverEnabled: ${self:custom.cache.autofailover.${opt:stage, 'dev'}, self:custom.cache.autofailover.staging}
+        NumCacheClusters: ${self:custom.cache.replicas.${opt:stage, 'dev'}, self:custom.cache.replicas.staging}
+        SecurityGroupIds:
+          - sg-019295315db6f6a6d
+    InventoryReadThroughQueue:
+      Type: AWS::SQS::Queue
+      Properties:
+        ReceiveMessageWaitTimeSeconds: 2
+        MessageRetentionPeriod: 60
+        QueueName: "inventory-readthrough-queue-${opt:stage, 'dev'}"
+  Outputs:
+    QueueURL:
+      Description: "URL of InventoryReadThroughQueue"
+      Value:
+        Ref: "InventoryReadThroughQueue"
+
+plugins:
+  - serverless-plugin-split-stacks
+  - serverless-domain-manager

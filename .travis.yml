@@ -1,0 +1,29 @@
+language: go
+
+go:
+  - "1.10"
+
+notifications:
+  slack:
+    rooms:
+      - hypremium:bS3HjPT2HIXYqZEtD3mcnRYB#development-travis
+    on_pull_requests: false
+
+before_install:
+  - source travis_credential_setup.sh
+
+install:
+  - npm install -g serverless@1.32.x
+  - curl https://raw.githubusercontent.com/golang/dep/master/install.sh | sh
+
+script:
+  - make build
+  - if [ "$TRAVIS_PULL_REQUEST" = "false" ] && [ "$TRAVIS_BRANCH" = "master" ]; then make deploy-staging; fi
+  - if [ "$TRAVIS_PULL_REQUEST" = "false" ] && [ "$TRAVIS_BRANCH" = "production" ]; then make deploy; fi
+  - if [ "$TRAVIS_PULL_REQUEST" = "false" ] && [ "$TRAVIS_BRANCH" = "production-2" ]; then make deploy-2; fi
+
+branches:
+  only:
+    - master
+    - production
+    - production-2

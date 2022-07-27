@@ -1,0 +1,237 @@
+service: analytics-service
+frameworkVersion: 1.32.x
+plugins:
+  - serverless-domain-manager
+
+custom:
+  user_pool_arn:
+    dev: "arn:aws:cognito-idp:us-west-2:836802869765:userpool/us-west-2_SieAzejx6"
+    staging: "arn:aws:cognito-idp:us-west-2:836802869765:userpool/us-west-2_4ZR3IuTgP"
+    production: "arn:aws:cognito-idp:us-west-2:836802869765:userpool/us-west-2_fqhsTEduR"
+    production-2: "arn:aws:cognito-idp:us-west-2:836802869765:userpool/us-west-2_fqhsTEduR"
+  customDomain:
+    domainName: api-${opt:stage, 'dev'}.hypremium.com
+    stage: ${opt:stage, 'dev'}
+    basePath: analytics
+    certificateName: www.hypremium.com
+    createRoute53Record: true
+    endpointType: edge
+
+provider:
+  name: aws
+  runtime: go1.x
+  profile: hypremium
+  stage: ${opt:stage, 'dev'}
+  region: us-west-2
+  deploymentBucket: hypremium-serverless-deployment
+  versionFunctions: false
+  timeout: 30
+  iamRoleStatements:
+    - Effect: Allow
+      Action:
+        - dynamodb:PutItem
+        - dynamodb:Query
+        - dynamodb:GetItem
+        - dynamodb:Scan
+      Resource: arn:aws:dynamodb:us-west-2:836802869765:table/purchases-${opt:stage, 'dev'}
+    - Effect: Allow
+      Action:
+        - dynamodb:PutItem
+        - dynamodb:Query
+        - dynamodb:GetItem
+        - dynamodb:Scan
+        - dynamodb:DeleteItem
+        - dynamodb:DescribeTable
+      Resource: arn:aws:dynamodb:us-west-2:836802869765:table/deals-${opt:stage, 'dev'}*
+    - Effect: Allow
+      Action:
+        - dynamodb:PutItem
+        - dynamodb:Query
+        - dynamodb:GetItem
+        - dynamodb:BatchWriteItem
+        - dynamodb:DeleteItem
+        - dynamodb:Scan
+      Resource: arn:aws:dynamodb:us-west-2:836802869765:table/daily-price-avg-${opt:stage, 'dev'}
+    - Effect: Allow
+      Action:
+        - dynamodb:PutItem
+        - dynamodb:Query
+        - dynamodb:GetItem
+        - dynamodb:BatchWriteItem
+        - dynamodb:DeleteItem
+        - dynamodb:Scan
+      Resource: arn:aws:dynamodb:us-west-2:836802869765:table/hourly-price-avg-${opt:stage, 'dev'}
+    - Effect: Allow
+      Action:
+        - dynamodb:PutItem
+        - dynamodb:Query
+        - dynamodb:GetItem
+        - dynamodb:BatchWriteItem
+        - dynamodb:DeleteItem
+        - dynamodb:Scan
+      Resource: arn:aws:dynamodb:us-west-2:836802869765:table/weekly-price-avg-${opt:stage, 'dev'}
+  environment:
+    PURCHASES_TABLE: ${self:resources.Resources.PurchasesTable.Properties.TableName}
+    DEALS_TABLE: ${self:resources.Resources.DealsTable.Properties.TableName}
+    HOURLY_AVERAGES_TABLE: ${self:resources.Resources.HourlyPriceAveragesTable.Properties.TableName}
+    DAILY_AVERAGES_TABLE: ${self:resources.Resources.DailyPriceAveragesTable.Properties.TableName}
+    WEEKLY_AVERAGES_TABLE: ${self:resources.Resources.WeeklyPriceAveragesTable.Properties.TableName}
+
+package:
+  exclude:
+    - ./**
+  include:
+    - ./bin/**
+
+functions:
+  # NOTE Purchases
+  purchases-http:
+    handler: bin/purchases-http
+    events:
+      # - http:
+      #     path: purchases
+      #     method: any
+      #     cors: true
+      #     authorizer:
+      #       arn: ${self:custom.user_pool_arn.${opt:stage, 'dev'}, self:custom.user_pool_arn.dev}
+      - http:
+          path: graph_data/{id}
+          method: get
+          cors: true
+          authorizer:
+            arn: ${self:custom.user_pool_arn.${opt:stage, 'dev'}, self:custom.user_pool_arn.dev}
+  purchases-schedule:
+    handler: bin/purchases-schedule
+    events:
+      - schedule:
+          name: purchases-hourly-${opt:stage, 'dev'}
+          rate: cron(0 * * * ? *)
+      - schedule:
+          name: purchases-daily-${opt:stage, 'dev'}
+          rate: cron(0 0 * * ? *)
+      - schedule:
+          name: purchases-weekly-${opt:stage, 'dev'}
+          rate: cron(0 0 ? * 1 *)
+  purchases-sns:
+    handler: bin/purchases-sns
+    events:
+      - sns: purchases-price-${opt:stage, 'dev'}
+  # NOTE Deals
+  deals-http:
+    handler: bin/deals-http
+    events:
+      - http:
+          path: deals
+          method: get
+          cors: true
+          parameters:
+            querystrings:
+              start_key: false
+              limit: false
+  deals-sns:
+    handler: bin/deals-sns
+    events:
+      - sns: deals-update-${opt:stage, 'dev'}
+
+# authorizer:
+#   arn:
+#     ${self:custom.user_pool_arn.${opt:stage, 'dev'}, self:custom.user_pool_arn.dev}
+
+resources:
+  Resources:
+    PurchasesTable:
+      Type: AWS::DynamoDB::Table
+      Properties:
+        AttributeDefinitions:
+          - AttributeName: productID
+            AttributeType: N
+          - AttributeName: time
+            AttributeType: N
+        KeySchema:
+          - AttributeName: productID
+            KeyType: HASH
+          - AttributeName: time
+            KeyType: RANGE
+        ProvisionedThroughput:
+          ReadCapacityUnits: 3
+          WriteCapacityUnits: 1
+        TableName: purchases-${opt:stage, 'dev'}
+    DealsTable:
+      Type: AWS::DynamoDB::Table
+      Properties:
+        AttributeDefinitions:
+          - AttributeName: key
+            AttributeType: S
+          - AttributeName: productID
+            AttributeType: N
+          - AttributeName: discount
+            AttributeType: N
+        KeySchema:
+          - AttributeName: key
+            KeyType: HASH
+          - AttributeName: productID
+            KeyType: RANGE
+        LocalSecondaryIndexes:
+          - IndexName: discountIndex
+            KeySchema:
+              - AttributeName: key
+                KeyType: HASH
+              - AttributeName: discount
+                KeyType: RANGE
+            Projection:
+              ProjectionType: ALL
+        ProvisionedThroughput:
+          ReadCapacityUnits: 3
+          WriteCapacityUnits: 2
+        TableName: deals-${opt:stage, 'dev'}
+    HourlyPriceAveragesTable:
+      Type: AWS::DynamoDB::Table
+      Properties:
+        AttributeDefinitions:
+          - AttributeName: productID
+            AttributeType: N
+          - AttributeName: hour
+            AttributeType: N
+        KeySchema:
+          - AttributeName: productID
+            KeyType: HASH
+          - AttributeName: hour
+            KeyType: RANGE
+        ProvisionedThroughput:
+          ReadCapacityUnits: 3
+          WriteCapacityUnits: 1
+        TableName: hourly-price-avg-${opt:stage, 'dev'}
+    DailyPriceAveragesTable:
+      Type: AWS::DynamoDB::Table
+      Properties:
+        AttributeDefinitions:
+          - AttributeName: productID
+            AttributeType: N
+          - AttributeName: day
+            AttributeType: N
+        KeySchema:
+          - AttributeName: productID
+            KeyType: HASH
+          - AttributeName: day
+            KeyType: RANGE
+        ProvisionedThroughput:
+          ReadCapacityUnits: 3
+          WriteCapacityUnits: 1
+        TableName: daily-price-avg-${opt:stage, 'dev'}
+    WeeklyPriceAveragesTable:
+      Type: AWS::DynamoDB::Table
+      Properties:
+        AttributeDefinitions:
+          - AttributeName: productID
+            AttributeType: N
+          - AttributeName: week
+            AttributeType: N
+        KeySchema:
+          - AttributeName: productID
+            KeyType: HASH
+          - AttributeName: week
+            KeyType: RANGE
+        ProvisionedThroughput:
+          ReadCapacityUnits: 3
+          WriteCapacityUnits: 1
+        TableName: weekly-price-avg-${opt:stage, 'dev'}

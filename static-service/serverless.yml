@@ -1,0 +1,116 @@
+service: static-service
+frameworkVersion: 1.32.x
+custom:
+  user_pool_arn:
+    dev: "arn:aws:cognito-idp:us-west-2:836802869765:userpool/us-west-2_SieAzejx6"
+    staging: "arn:aws:cognito-idp:us-west-2:836802869765:userpool/us-west-2_4ZR3IuTgP"
+    production: "arn:aws:cognito-idp:us-west-2:836802869765:userpool/us-west-2_fqhsTEduR"
+    production-2: "arn:aws:cognito-idp:us-west-2:836802869765:userpool/us-west-2_fqhsTEduR"
+  customDomain:
+    domainName: api-${opt:stage, 'dev'}.hypremium.com
+    stage: ${opt:stage, 'dev'}
+    basePath: static
+    certificateName: www.hypremium.com
+    createRoute53Record: true
+    endpointType: edge
+provider:
+  name: aws
+  runtime: go1.x
+  profile: hypremium
+  stage: ${opt:stage, 'dev'}
+  region: us-west-2
+  deploymentBucket: hypremium-serverless-deployment
+  versionFunctions: false
+  timeout: 30
+package:
+  exclude:
+    - ./**
+  include:
+    - ./bin/**
+functions:
+  privacy_policy_get:
+    handler: ./bin/privacy_policy_get
+    events:
+      - http:
+          path: static/contracts/privacy_policy
+          method: get
+          cors: true
+  privacy_policy_plain_text:
+    handler: ./bin/privacy_policy_text_get
+    events:
+      - http:
+          path: static/contracts/privacy_policy_text
+          method: get
+          cors: true
+  terms_of_service_get:
+    handler: ./bin/terms_of_service_get
+    events:
+      - http:
+          path: static/contracts/terms_of_service
+          method: get
+          cors: true
+  terms_of_service_plain_text:
+    handler: ./bin/terms_of_service_text_get
+    events:
+      - http:
+          path: static/contracts/terms_of_service_text
+          method: get
+          cors: true
+  faq_get:
+    handler: ./bin/faq_get
+    events:
+      - http:
+          path: static/snippets/faq
+          method: get
+          cors: true
+  product_defects_get:
+    handler: ./bin/product_defects_get
+    events:
+      - http:
+          path: static/snippets/product_defects
+          method: get
+          cors: true
+  product_packaging_get:
+    handler: ./bin/product_packaging_get
+    events:
+      - http:
+          path: static/snippets/product_packaging
+          method: get
+          cors: true
+  notification_settings_get:
+    handler: ./bin/notification_settings_get
+    events:
+      - http:
+          path: static/settings/notification_settings
+          method: get
+          cors: true
+  maintenance_mode_get:
+    handler: ./bin/maintenance_mode_get
+    events:
+      - http:
+          path: static/settings/maintenance_mode
+          method: get
+          cors: true
+  sizes_get:
+    handler: ./bin/sizes_get
+    events:
+      - http:
+          path: static/snippets/sizes
+          method: get
+          cors: true
+  sizes_get_old:
+    handler: ./bin/sizes_get_old
+    events:
+      - http:
+          path: static/snippets/sizes_old
+          method: get
+          cors: true
+  fees_get:
+    handler: ./bin/fees_get
+    events:
+      - http:
+          path: static/snippets/fees
+          method: get
+          cors: true
+plugins:
+  - serverless-domain-manager

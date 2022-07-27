@@ -1,0 +1,94 @@
+service: integration-service
+frameworkVersion: 1.32.x
+plugins:
+  - serverless-domain-manager
+
+custom:
+  user_pool_arn:
+    dev: "arn:aws:cognito-idp:us-west-2:836802869765:userpool/us-west-2_SieAzejx6"
+    staging: "arn:aws:cognito-idp:us-west-2:836802869765:userpool/us-west-2_4ZR3IuTgP"
+    production: "arn:aws:cognito-idp:us-west-2:836802869765:userpool/us-west-2_fqhsTEduR"
+    production-2: "arn:aws:cognito-idp:us-west-2:836802869765:userpool/us-west-2_fqhsTEduR"
+  customDomain:
+    domainName: api-${opt:stage, 'dev'}.hypremium.com
+    stage: ${opt:stage, 'dev'}
+    basePath: integration
+    certificateName: www.hypremium.com
+    createRoute53Record: true
+    endpointType: edge
+
+provider:
+  name: aws
+  runtime: go1.x
+  profile: hypremium
+  stage: ${opt:stage, 'dev'}
+  region: us-west-2
+  deploymentBucket: hypremium-serverless-deployment
+  versionFunctions: false
+  timeout: 30
+  iamRoleStatements:
+    - Effect: Allow
+      Action:
+        - dynamodb:PutItem
+        - dynamodb:Query
+        - dynamodb:GetItem
+        - dynamodb:DeleteItem
+      Resource: arn:aws:dynamodb:us-west-2:836802869765:table/integration-profiles-${opt:stage, 'dev'}
+  environment:
+    INTEGRATION_PROFILES_TABLE: ${self:resources.Resources.IntegrationProfilesTable.Properties.TableName}
+
+package:
+  exclude:
+    - ./**
+  include:
+    - ./bin/**
+
+functions:
+  #NOTE IntegrationProfiles
+  integration-profiles-http:
+    handler: bin/integration-profiles-http
+    events:
+      # - http:
+      #     path: integration-profiles/{id}
+      #     method: get
+      #     cors: true
+      #     authorizer:
+      #       arn: ${self:custom.user_pool_arn.${opt:stage, 'dev'}, self:custom.user_pool_arn.dev}
+      # - http:
+      #     path: integration-profiles
+      #     method: put
+      #     cors: true
+      #     authorizer:
+      #       arn: ${self:custom.user_pool_arn.${opt:stage, 'dev'}, self:custom.user_pool_arn.dev}
+      # - http:
+      #     path: integration-profiles/{id}
+      #     method: delete
+      #     cors: true
+      #     authorizer:
+      #       arn: ${self:custom.user_pool_arn.${opt:stage, 'dev'}, self:custom.user_pool_arn.dev}
+      # - http:
+      #     path: integration-profiles
+      #     method: post
+      #     cors: true
+      #     authorizer:
+      #       arn: ${self:custom.user_pool_arn.${opt:stage, 'dev'}, self:custom.user_pool_arn.dev}
+
+# authorizer:
+#   arn:
+#     ${self:custom.user_pool_arn.${opt:stage, 'dev'}, self:custom.user_pool_arn.dev}
+
+resources:
+  Resources:
+    IntegrationProfilesTable:
+      Type: AWS::DynamoDB::Table
+      Properties:
+        AttributeDefinitions:
+          - AttributeName: sellerProfileID
+            AttributeType: N
+        KeySchema:
+          - AttributeName: sellerProfileID
+            KeyType: HASH
+        ProvisionedThroughput:
+          ReadCapacityUnits: 3
+          WriteCapacityUnits: 1
+        TableName: integration-profiles-${opt:stage, 'dev'}

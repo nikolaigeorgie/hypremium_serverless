@@ -1,0 +1,661 @@
+service: user-service
+frameworkVersion: 1.32.x
+custom:
+  db:
+    class:
+      staging: "db.t2.medium"
+      production: "db.m5.large"
+      production-2: "db.m3.medium"
+    storage:
+      staging: "20"
+      production: "20"
+      production-2: "20"
+    multiaz:
+      staging: false
+      production: false
+      production-2: false
+    password:
+      dev: ${ssm:db-password-dev~true}
+      staging: ${ssm:db-password-staging~true}
+      production: ${ssm:db-password-production~true}
+      production-2: ${ssm:db-password-production~true}
+  stripe_keys:
+    staging_publishable: "staging-stripe-public-key"
+    staging_secret: "staging-stripe-private-key"
+    production_publishable: "production-stripe-public-key"
+    production_secret: "production-stripe-private-key"
+    production-2_publishable: "production-stripe-public-key"
+    production-2_secret: "production-stripe-private-key"
+    balance-available-webhook:
+      staging-secret: "staging-balance-available-webhook-secret"
+      production-secret: "production-balance-available-webhook-secret"
+      production-2-secret: "production-balance-available-webhook-secret"
+    account-updated-webhook:
+      staging-secret: "staging-account-updated-webhook-secret"
+      production-secret: "production-account-updated-webhook-secret"
+      production-2-secret: "production-account-updated-webhook-secret"
+  user_pool_arn:
+    dev: "arn:aws:cognito-idp:us-west-2:836802869765:userpool/us-west-2_SieAzejx6"
+    staging: "arn:aws:cognito-idp:us-west-2:836802869765:userpool/us-west-2_4ZR3IuTgP"
+    production: "arn:aws:cognito-idp:us-west-2:836802869765:userpool/us-west-2_fqhsTEduR"
+    production-2: "arn:aws:cognito-idp:us-west-2:836802869765:userpool/us-west-2_fqhsTEduR"
+  user_pool_id:
+    dev: "us-west-2_SieAzejx6"
+    staging: "us-west-2_4ZR3IuTgP"
+    production: "us-west-2_fqhsTEduR"
+    production-2: "us-west-2_fqhsTEduR"
+  push_platform_arn:
+    dev: "arn:aws:sns:us-west-2:836802869765:app/APNS_SANDBOX/Hypremium-iOS-development"
+    staging: "arn:aws:sns:us-west-2:836802869765:app/APNS/Hypremium-iOS-production"
+    production: "arn:aws:sns:us-west-2:836802869765:app/APNS/Hypremium-iOS-production"
+    production-2: "arn:aws:sns:us-west-2:836802869765:app/APNS/Hypremium-iOS-production"
+  warmup:
+    dev: false
+    staging: true
+    production: true
+    production-2: true
+  customDomain:
+    domainName: api-${opt:stage, 'dev'}.hypremium.com
+    stage: ${opt:stage, 'dev'}
+    basePath: user
+    certificateName: www.hypremium.com
+    createRoute53Record: true
+    endpointType: edge
+provider:
+  name: aws
+  runtime: go1.x
+  profile: hypremium
+  stage: ${opt:stage, 'dev'}
+  region: us-west-2
+  deploymentBucket: hypremium-serverless-deployment
+  versionFunctions: false
+  timeout: 30
+  vpc:
+    securityGroupIds:
+      - sg-006bf80dd027ae385
+    subnetIds:
+      - subnet-10baa058
+      - subnet-9e0fa2c4
+  iamRoleStatements:
+    - Effect: "Allow"
+      Action:
+        - "ses:SendEmail"
+      Resource: "*"
+    - Effect: "Allow"
+      Action:
+        - "sns:*"
+      Resource: "arn:aws:sns:us-west-2:836802869765:app/*"
+    - Effect: "Allow"
+      Action:
+        - "cognito-idp:AdminAddUserToGroup"
+        - "cognito-idp:AdminUpdateUserAttributes"
+      Resource: ${self:custom.user_pool_arn.${opt:stage, 'dev'}, self:custom.user_pool_arn.dev}
+    - Effect: "Allow"
+      Action:
+        - "lambda:InvokeFunction"
+      Resource: "arn:aws:lambda:us-west-2:836802869765:function:user-service-${opt:stage, 'dev'}-*"
+    - Effect: "Allow"
+      Action:
+        - "sns:Publish"
+      Resource: "arn:aws:sns:us-west-2:836802869765:users-publish-charge-listing-${opt:stage, 'dev'}"
+    - Effect: "Allow"
+      Action:
+        - "sns:Publish"
+      Resource: "arn:aws:sns:us-west-2:836802869765:users-publish-charge-order-${opt:stage, 'dev'}"
+    - Effect: "Allow"
+      Action:
+        - "s3:*"
+      Resource: "arn:aws:s3:::hypremium-user-service-upload-${opt:stage, 'dev'}/*"
+    - Effect: "Allow"
+      Action:
+        - "sns:*"
+      Resource: ${self:custom.push_platform_arn.dev}
+    - Effect: "Allow"
+      Action:
+        - "sns:*"
+      Resource: ${self:custom.push_platform_arn.production}
+    - Effect: "Allow"
+      Action:
+        - "secretsmanager:GetSecretValue"
+      Resource: "arn:aws:secretsmanager:us-west-2:836802869765:secret:${opt:stage, 'dev'}-user-connection-*"
+    - Effect: "Allow"
+      Action:
+        - "secretsmanager:GetSecretValue"
+      Resource: "arn:aws:secretsmanager:us-west-2:836802869765:secret:${self:custom.stripe_keys.${opt:stage, 'dev'}_publishable, self:custom.stripe_keys.staging_publishable}*"
+    - Effect: "Allow"
+      Action:
+        - "secretsmanager:GetSecretValue"
+      Resource: "arn:aws:secretsmanager:us-west-2:836802869765:secret:${self:custom.stripe_keys.${opt:stage, 'dev'}_secret, self:custom.stripe_keys.staging_secret}*"
+    - Effect: "Allow"
+      Action:
+        - "secretsmanager:GetSecretValue"
+      Resource: "arn:aws:secretsmanager:us-west-2:836802869765:secret:google-analytics-private-key-id*"
+    - Effect: "Allow"
+      Action:
+        - "secretsmanager:GetSecretValue"
+      Resource: "arn:aws:secretsmanager:us-west-2:836802869765:secret:google-analytics-private-key*"
+    - Effect: "Allow"
+      Action:
+        - "secretsmanager:GetSecretValue"
+      Resource: "arn:aws:secretsmanager:us-west-2:836802869765:secret:google-analytics-client-id*"
+    - Effect: "Allow"
+      Action:
+        - "secretsmanager:GetSecretValue"
+      Resource: "arn:aws:secretsmanager:us-west-2:836802869765:secret:google-recaptcha-secret-key*"
+    - Effect: "Allow"
+      Action:
+        - "secretsmanager:GetSecretValue"
+      Resource: "arn:aws:secretsmanager:us-west-2:836802869765:secret:${self:custom.stripe_keys.balance-available-webhook.${opt:stage, 'dev'}-secret, self:custom.stripe_keys.balance-available-webhook.staging-secret}-*"
+    - Effect: "Allow"
+      Action:
+        - "secretsmanager:GetSecretValue"
+      Resource: "arn:aws:secretsmanager:us-west-2:836802869765:secret:${self:custom.stripe_keys.account-updated-webhook.${opt:stage, 'dev'}-secret, self:custom.stripe_keys.account-updated-webhook.staging-secret}-*"
+    # NOTE: deprecated xrelations
+    # - Effect: "Allow"
+    #   Action:
+    #     - "sns:Publish"
+    #   Resource: "arn:aws:sns:us-west-2:836802869765:users-xrelations-${opt:stage, 'dev'}"
+
+  environment:
+    DB_CONNECT_ID: "${opt:stage, 'dev'}-user-connection"
+    DB_HOST: "user-service-${opt:stage, 'dev'}.c0duukzndf7b.us-west-2.rds.amazonaws.com"
+    IMAGE_CLOUDFRONT_STAGING: "https://user-images-staging.hypremium.com"
+    IMAGE_CLOUDFRONT_PROD: "https://user-images.hypremium.com"
+    USERS_PUBLISH_CHARGE_LISTING_SNS: "arn:aws:sns:us-west-2:836802869765:users-publish-charge-listing-${opt:stage, 'dev'}"
+    USERS_PUBLISH_CHARGE_ORDER_SNS: "arn:aws:sns:us-west-2:836802869765:users-publish-charge-order-${opt:stage, 'dev'}"
+    DEV_PUSH_ARN: ${self:custom.push_platform_arn.dev}
+    PROD_PUSH_ARN: ${self:custom.push_platform_arn.production}
+    UPLOAD_BUCKET: "hypremium-user-service-upload-${opt:stage, 'dev'}"
+    STAGE: "${opt:stage, 'dev'}"
+    STRIPE_PUBLISHABLE_KEY: "${self:custom.stripe_keys.${opt:stage, 'dev'}_publishable, self:custom.stripe_keys.staging_publishable}"
+    STRIPE_SECRET_KEY: "${self:custom.stripe_keys.${opt:stage, 'dev'}_secret, self:custom.stripe_keys.staging_secret}"
+    STRIPE_BALANCE_AVAILABLE_SECRET: ${self:custom.stripe_keys.balance-available-webhook.${opt:stage, 'dev'}-secret, self:custom.stripe_keys.balance-available-webhook.staging-secret}
+    STRIPE_ACCOUNT_UPDATED_SECRET: ${self:custom.stripe_keys.account-updated-webhook.${opt:stage, 'dev'}-secret, self:custom.stripe_keys.account-updated-webhook.staging-secret}
+    USERPOOL_ID: ${self:custom.user_pool_id.${opt:stage, 'dev'}, self:custom.user_pool_id.dev}
+    G_ANALYTICS_PRIVATE_KEY_ID: "google-analytics-private-key-id"
+    G_ANALYTICS_PRIVATE_KEY: "google-analytics-private-key"
+    G_ANALYTICS_CLIENT_ID: "google-analytics-client-id"
+    G_RECAPTCHA_SECRET_KEY: "google-recaptcha-secret-key"
+    INVENTORY_SERVICE_URL: "https://api-${opt:stage, 'dev'}.hypremium.com/inventory"
+    # NOTE: deprecated xrelations
+    # USERS_SNS: "arn:aws:sns:us-west-2:836802869765:users-xrelations-${opt:stage, 'dev'}"
+
+package:
+  exclude:
+    - ./**
+  include:
+    - ./bin/**
+functions:
+  auto_migrate:
+    handler: ./bin/auto_migrate
+  # NOTE: Analytics Token
+  analytics_token_http:
+    handler: ./bin/analytics_token_http
+    events:
+      - http:
+          path: analytics_token
+          method: get
+          cors: true
+          authorizer:
+            arn: ${self:custom.user_pool_arn.${opt:stage, 'dev'}, self:custom.user_pool_arn.dev}
+  # NOTE: Mail Subscribers
+  mail_subscribers_http:
+    handler: ./bin/mail_subscribers_http
+    events:
+      - http:
+          path: mail_subscribers
+          method: post
+          cors: true
+          parameters:
+            querystrings:
+              response: true
+              ip: false
+  # NOTE: Notification Logs
+  notification_logs_http:
+    handler: ./bin/notification_logs_http
+    events:
+      - http:
+          path: notification_logs
+          method: any
+          cors: true
+          authorizer:
+            arn: ${self:custom.user_pool_arn.${opt:stage, 'dev'}, self:custom.user_pool_arn.dev}
+      - http:
+          path: notification_logs/{id}
+          method: any
+          cors: true
+          authorizer:
+            arn: ${self:custom.user_pool_arn.${opt:stage, 'dev'}, self:custom.user_pool_arn.dev}
+          parameters:
+            querystrings:
+              offset: false
+              limit: false
+      - http:
+          path: notification_logs/by_user/{id}
+          method: get
+          cors: true
+          authorizer:
+            arn: ${self:custom.user_pool_arn.${opt:stage, 'dev'}, self:custom.user_pool_arn.dev}
+          parameters:
+            paths:
+              id: true
+            querystrings:
+              offset: false
+              limit: false
+              start_key: false
+      - http:
+          path: notification_logs/view/{ids}
+          method: put
+          cors: true
+          authorizer:
+            arn: ${self:custom.user_pool_arn.${opt:stage, 'dev'}, self:custom.user_pool_arn.dev}
+          parameters:
+            paths:
+              ids: true
+  # NOTE: Recaptcha
+  recaptcha_http:
+    handler: ./bin/recaptcha_http
+    events:
+      - http:
+          path: recaptcha/{response}
+          method: post
+          cors: true
+          parameters:
+            paths:
+              response: true
+            querystrings:
+              ip: false
+  # NOTE: Seller Profiles
+  seller_profiles_http:
+    handler: ./bin/seller_profiles_http
+    events:
+      - http:
+          path: seller_profiles
+          method: any
+          cors: true
+          authorizer:
+            arn: ${self:custom.user_pool_arn.${opt:stage, 'dev'}, self:custom.user_pool_arn.dev}
+      - http:
+          path: seller_profiles/{id}
+          method: any
+          cors: true
+          authorizer:
+            arn: ${self:custom.user_pool_arn.${opt:stage, 'dev'}, self:custom.user_pool_arn.dev}
+          parameters:
+            paths:
+              id: true
+      - http:
+          path: seller_profiles/filter
+          method: get
+          cors: true
+          authorizer:
+            arn: ${self:custom.user_pool_arn.${opt:stage, 'dev'}, self:custom.user_pool_arn.dev}
+          parameters:
+            querystrings:
+              offset: false
+              limit: false
+              sort_string: false
+              sort_order: false
+      - http:
+          path: seller_profiles/search
+          method: get
+          cors: true
+          authorizer:
+            arn: ${self:custom.user_pool_arn.${opt:stage, 'dev'}, self:custom.user_pool_arn.dev}
+          parameters:
+            querystrings:
+              q: true
+              offset: false
+              limit: false
+              sort_string: false
+              sort_order: false
+      - http:
+          path: seller_profiles/reset_all_balances
+          method: put
+          cors: true
+          authorizer:
+            arn: ${self:custom.user_pool_arn.${opt:stage, 'dev'}, self:custom.user_pool_arn.dev}
+      - http:
+          path: seller_profiles/{id}/reset_balances
+          method: put
+          cors: true
+          authorizer:
+            arn: ${self:custom.user_pool_arn.${opt:stage, 'dev'}, self:custom.user_pool_arn.dev}
+          parameters:
+            paths:
+              id: true
+      - http:
+          path: seller_profiles/{id}/list_payout_methods
+          method: get
+          cors: true
+          authorizer:
+            arn: ${self:custom.user_pool_arn.${opt:stage, 'dev'}, self:custom.user_pool_arn.dev}
+          parameters:
+            paths:
+              id: true
+      - http:
+          path: seller_profiles/{id}/state/{event}
+          method: get
+          cors: true
+          authorizer:
+            arn: ${self:custom.user_pool_arn.${opt:stage, 'dev'}, self:custom.user_pool_arn.dev}
+          parameters:
+            paths:
+              id: true
+              event: true
+      - http:
+          path: seller_profiles/{id}/stripe_transactions
+          method: get
+          cors: true
+          authorizer:
+            arn: ${self:custom.user_pool_arn.${opt:stage, 'dev'}, self:custom.user_pool_arn.dev}
+          parameters:
+            paths:
+              id: true
+      - http:
+          path: seller_profiles/{id}/add_payout_method
+          method: put
+          cors: true
+          authorizer:
+            arn: ${self:custom.user_pool_arn.${opt:stage, 'dev'}, self:custom.user_pool_arn.dev}
+          parameters:
+            paths:
+              id: true
+      - http:
+          path: seller_profiles/{id}/confirm_stripe
+          method: put
+          cors: true
+          authorizer:
+            arn: ${self:custom.user_pool_arn.${opt:stage, 'dev'}, self:custom.user_pool_arn.dev}
+          parameters:
+            paths:
+              id: true
+      - http:
+          path: seller_profiles/{id}/delete_payout_method
+          method: put
+          cors: true
+          authorizer:
+            arn: ${self:custom.user_pool_arn.${opt:stage, 'dev'}, self:custom.user_pool_arn.dev}
+          parameters:
+            paths:
+              id: true
+      - http:
+          path: seller_profiles/{id}/payout
+          method: put
+          cors: true
+          authorizer:
+            arn: ${self:custom.user_pool_arn.${opt:stage, 'dev'}, self:custom.user_pool_arn.dev}
+          parameters:
+            paths:
+              id: true
+      - http:
+          path: seller_profiles/{id}/photo_id
+          method: put
+          cors: true
+          authorizer:
+            arn: ${self:custom.user_pool_arn.${opt:stage, 'dev'}, self:custom.user_pool_arn.dev}
+          parameters:
+            paths:
+              id: true
+      - http:
+          path: seller_profiles/{id}/set_default_payout_method
+          method: put
+          cors: true
+          authorizer:
+            arn: ${self:custom.user_pool_arn.${opt:stage, 'dev'}, self:custom.user_pool_arn.dev}
+          parameters:
+            paths:
+              id: true
+      - http:
+          path: seller_profiles/{id}/setup_stripe
+          method: put
+          cors: true
+          authorizer:
+            arn: ${self:custom.user_pool_arn.${opt:stage, 'dev'}, self:custom.user_pool_arn.dev}
+          parameters:
+            paths:
+              id: true
+      - http:
+          path: seller_profiles/{id}/update_stripe
+          method: put
+          cors: true
+          authorizer:
+            arn: ${self:custom.user_pool_arn.${opt:stage, 'dev'}, self:custom.user_pool_arn.dev}
+          parameters:
+            paths:
+              id: true
+      - http:
+          path: seller_profiles/stripe_update_all
+          method: put
+          cors: true
+          authorizer:
+            arn: ${self:custom.user_pool_arn.${opt:stage, 'dev'}, self:custom.user_pool_arn.dev}
+      - http:
+          path: seller_profiles/webhook
+          method: post
+          cors: true
+  seller_profiles_sns:
+    handler: ./bin/seller_profiles_sns
+    events:
+      # NOTE: deprecated xrelations
+      # - sns: listings-xrelations-${opt:stage, 'dev'}
+      - sns: seller-profiles-publish-push-${opt:stage, 'dev'}
+      - sns: seller-profiles-publish-points-${opt:stage, 'dev'}
+  # NOTE: Transaction Logs
+  transaction_logs_http:
+    handler: ./bin/transaction_logs_http
+    events:
+      - http:
+          path: transaction_logs/{id}
+          method: delete
+          cors: true
+          authorizer:
+            arn: ${self:custom.user_pool_arn.${opt:stage, 'dev'}, self:custom.user_pool_arn.dev}
+          parameters:
+            paths:
+              id: true
+      - http:
+          path: transaction_logs/by_user/{id}
+          method: get
+          cors: true
+          authorizer:
+            arn: ${self:custom.user_pool_arn.${opt:stage, 'dev'}, self:custom.user_pool_arn.dev}
+          parameters:
+            paths:
+              id: true
+      - http:
+          path: transaction_logs/webhook
+          method: post
+          cors: true
+  transaction_logs_sns:
+    handler: ./bin/transaction_logs_sns
+    events:
+      - sns: orders-update-charge-${opt:stage, 'dev'}
+  transaction_logs_schedule:
+    handler: ./bin/transaction_logs_schedule
+    timeout: 600
+    events:
+      - schedule:
+          name: transaction-logs-daily-${opt:stage, 'dev'}
+          rate: cron(0 0 * * ? *)
+  # NOTE: User Settings
+  user_settings_http:
+    handler: ./bin/user_settings_http
+    events:
+      - http:
+          path: user_settings
+          method: any
+          cors: true
+          authorizer:
+            arn: ${self:custom.user_pool_arn.${opt:stage, 'dev'}, self:custom.user_pool_arn.dev}
+      - http:
+          path: user_settings/{id}
+          method: any
+          cors: true
+          authorizer:
+            arn: ${self:custom.user_pool_arn.${opt:stage, 'dev'}, self:custom.user_pool_arn.dev}
+          parameters:
+            paths:
+              id: true
+  # NOTE: Users
+  users_http:
+    handler: ./bin/users_http
+    events:
+      - http:
+          path: users
+          method: any
+          cors: true
+          authorizer:
+            arn: ${self:custom.user_pool_arn.${opt:stage, 'dev'}, self:custom.user_pool_arn.dev}
+      - http:
+          path: users/{id}
+          method: any
+          cors: true
+          authorizer:
+            arn: ${self:custom.user_pool_arn.${opt:stage, 'dev'}, self:custom.user_pool_arn.dev}
+          parameters:
+            paths:
+              id: true
+      - http:
+          path: users/filter
+          method: get
+          cors: true
+          authorizer:
+            arn: ${self:custom.user_pool_arn.${opt:stage, 'dev'}, self:custom.user_pool_arn.dev}
+          parameters:
+            querystrings:
+              offset: false
+              limit: false
+              states: false
+              sort_string: false
+              sort_order: false
+      - http:
+          path: users/search
+          method: get
+          cors: true
+          authorizer:
+            arn: ${self:custom.user_pool_arn.${opt:stage, 'dev'}, self:custom.user_pool_arn.dev}
+          parameters:
+            querystrings:
+              q: true
+              offset: false
+              limit: false
+              states: false
+              sort_string: false
+              sort_order: false
+      - http:
+          path: users/{id}/list_cards
+          method: get
+          cors: true
+          authorizer:
+            arn: ${self:custom.user_pool_arn.${opt:stage, 'dev'}, self:custom.user_pool_arn.dev}
+          parameters:
+            paths:
+              id: true
+      - http:
+          path: users/upload
+          method: post
+          cors: true
+          authorizer:
+            arn: ${self:custom.user_pool_arn.${opt:stage, 'dev'}, self:custom.user_pool_arn.dev}
+      - http:
+          path: users/charge
+          method: put
+          cors: true
+          authorizer:
+            arn: ${self:custom.user_pool_arn.${opt:stage, 'dev'}, self:custom.user_pool_arn.dev}
+      - http:
+          path: users/refund_order/{id}
+          method: get
+          cors: true
+          authorizer:
+            arn: ${self:custom.user_pool_arn.${opt:stage, 'dev'}, self:custom.user_pool_arn.dev}
+          parameters:
+            paths:
+              id: true
+      - http:
+          path: users/{id}/add_card
+          method: put
+          cors: true
+          authorizer:
+            arn: ${self:custom.user_pool_arn.${opt:stage, 'dev'}, self:custom.user_pool_arn.dev}
+          parameters:
+            paths:
+              id: true
+      - http:
+          path: users/{id}/update_card
+          method: put
+          cors: true
+          authorizer:
+            arn: ${self:custom.user_pool_arn.${opt:stage, 'dev'}, self:custom.user_pool_arn.dev}
+          parameters:
+            paths:
+              id: true
+      - http:
+          path: users/{id}/delete_card
+          method: put
+          cors: true
+          authorizer:
+            arn: ${self:custom.user_pool_arn.${opt:stage, 'dev'}, self:custom.user_pool_arn.dev}
+          parameters:
+            paths:
+              id: true
+      - http:
+          path: users/{id}/set_default_card
+          method: put
+          cors: true
+          authorizer:
+            arn: ${self:custom.user_pool_arn.${opt:stage, 'dev'}, self:custom.user_pool_arn.dev}
+          parameters:
+            paths:
+              id: true
+      - http:
+          path: users/{id}/update_favorites/{pid}
+          method: put
+          cors: true
+          authorizer:
+            arn: ${self:custom.user_pool_arn.${opt:stage, 'dev'}, self:custom.user_pool_arn.dev}
+          parameters:
+            paths:
+              id: true
+              pid: true
+  users_cognito:
+    handler: ./bin/users_cognito
+  users_sns:
+    handler: ./bin/users_sns
+    events:
+      - sns: users-publish-push-${opt:stage, 'dev'}
+      - sns: users-email-request-${opt:stage, 'dev'}
+      - sns: orders-update-charge-${opt:stage, 'dev'}
+      # NOTE: deprecated xrelations
+      # - sns: addresses-xrelations-${opt:stage, 'dev'}
+  # NOTE: Warmer
+  warmer:
+    handler: ./bin/warmer
+    events:
+      - schedule:
+          rate: rate(5 minutes)
+          enabled: ${self:custom.warmup.${opt:stage, 'dev'}, self:custom.warmup.dev}
+resources:
+  Resources:
+    UserServiceDatabase:
+      Type: AWS::RDS::DBInstance
+      Properties:
+        AllocatedStorage: ${self:custom.db.storage.${opt:stage, 'dev'}, self:custom.db.storage.staging}
+        DBInstanceClass: ${self:custom.db.class.${opt:stage, 'dev'}, self:custom.db.class.staging}
+        DBName: "userService"
+        DBInstanceIdentifier: "user-service-${opt:stage, 'dev'}"
+        Engine: "postgres"
+        EngineVersion: "10.4"
+        MasterUsername: "users"
+        MasterUserPassword: ${self:custom.db.password.${opt:stage, 'dev'}, self:custom.db.password.dev}
+        MultiAZ: ${self:custom.db.multiaz.${opt:stage, 'dev'}, self:custom.db.multiaz.staging}
+        VPCSecurityGroups:
+          - sg-019295315db6f6a6d
+    UserServiceImageBucket:
+      Type: AWS::S3::Bucket
+      Properties:
+        AccessControl: PublicRead
+        BucketName: "hypremium-user-service-upload-${opt:stage, 'dev'}"
+plugins:
+  - serverless-domain-manager
